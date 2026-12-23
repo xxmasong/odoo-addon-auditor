@@ -1,0 +1,33 @@
+{
+  "name": "Odoo Auditor",
+  "short_name": "Odoo Auditor",
+  "description": "odoo-audit scans an addon's Python, XML and manifest before you install it, and reports what would break.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "hsl(300 18% 7%)",
+  "theme_color": "hsl(300 18% 7%)",
+  "icons": [
+    {
+      "src": "/site/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/site/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/site/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/site/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
