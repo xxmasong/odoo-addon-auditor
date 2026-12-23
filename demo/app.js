@@ -3,6 +3,7 @@ import { SAMPLES } from './samples.js'
 
 const el = (id) => document.getElementById(id)
 const state = { pyodide: null, files: {}, active: null }
+const PKG_ROOT = '/home/pyodide/pkg'
 
 /** Boot Pyodide and write the real package into its virtual filesystem. */
 async function boot() {
@@ -14,15 +15,16 @@ async function boot() {
 
   // The package is pure standard library, so it runs unmodified. Nothing here
   // reimplements the rules: the page reports exactly what the CLI reports.
+  // Pyodide's filesystem needs absolute paths: relative ones fail with ENOENT.
   for (const [path, source] of Object.entries(AUDITOR_SOURCES)) {
-    const dir = path.split('/').slice(0, -1).join('/')
-    if (dir) pyodide.FS.mkdirTree(dir)
-    pyodide.FS.writeFile(path, source)
+    const file = `${PKG_ROOT}/${path}`
+    pyodide.FS.mkdirTree(file.split('/').slice(0, -1).join('/'))
+    pyodide.FS.writeFile(file, source)
   }
 
   await pyodide.runPythonAsync(`
 import sys, json, pathlib, shutil
-sys.path.insert(0, '')
+sys.path.insert(0, '${PKG_ROOT}')
 
 from odoo_auditor.scanner import audit_addon
 
