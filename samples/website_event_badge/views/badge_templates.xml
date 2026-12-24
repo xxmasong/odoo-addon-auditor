@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="badge_page" name="Event badge">
+        <t t-call="website.layout">
+            <div class="container o_event_badge">
+                <div class="badge-card" t-att-data-states="registration.state" t-attf-style="border-color: {{ registration.event_id.badge_color }}"><!-- trap: removed-api -->
+                    <h1 t-esc="registration.name"/>
+                    <p t-esc="registration.event_id.name"/>
+                    <p t-if="cost_centre" class="text-muted" t-esc="cost_centre"/>
+                </div>
+            </div>
+        </t>
+    </template>
+</odoo>

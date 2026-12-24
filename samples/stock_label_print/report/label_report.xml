@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_label_report" model="ir.actions.report">
+        <field name="name">Parcel labels</field>
+        <field name="model">stock.picking</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">stock_label_print.label_document</field>
+    </record>
+    <template id="label_document">
+        <t t-call="web.basic_layout">
+            <t t-foreach="docs" t-as="picking">
+                <div class="page">
+                    <h2 t-esc="picking.name"/>
+                    <p t-esc="picking.partner_id.display_name"/>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

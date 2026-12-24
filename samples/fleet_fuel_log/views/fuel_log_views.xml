@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="fleet_fuel_log_view_form" model="ir.ui.view">
+        <field name="name">fleet.fuel.log.form</field>
+        <field name="model">fleet.fuel.log</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="vehicle_id"/>
+                        <field name="date"/>
+                        <field name="liters" attrs="{'readonly': [('state', '=', 'done')]}"/><!-- expect: removed-api -->
+                        <field name="price_per_liter" states="draft"/><!-- expect: removed-api -->
+                        <field name="amount"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+</odoo>
