@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules catalogue · Odoo Addon Auditor</title>
+<meta name="description" content="Every check the Odoo addon auditor runs, why it matters, how to fix it and where it is wrong.">
+<meta name="theme-color" content="#16181d">
+<link rel="icon" href="/site/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+<script src="./theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="./">odoo-audit</a>
+  <nav class="topnav" aria-label="Main">
+    <a href="./">Audit</a>
+    <a href="./rules.html" aria-current="page">Rules</a>
+    <a href="https://github.com/xxmasong/odoo-addon-auditor">GitHub</a>
+    <button type="button" class="icon-btn" data-theme-toggle aria-label="Switch colour theme"><span aria-hidden="true">◐</span></button>
+  </nav>
+</header>
+<main id="main" class="page">
+  <section class="intro">
+    <p class="eyebrow">Rules catalogue</p>
+    <h1>6 checks, and where each one is wrong</h1>
+    <p class="tagline">Generated from <code>odoo_auditor/catalogue.py</code>, the same text the
+    report, the JSON export and the SARIF help panel show. The measured false-positive rate on the
+    sample addons is in <a href="https://github.com/xxmasong/odoo-addon-auditor/blob/main/docs/FALSE-POSITIVES.md">docs/FALSE-POSITIVES.md</a>.</p>
+    <ol class="toc"><li><a href="#missing-super">Core method overridden without super()</a></li><li><a href="#removed-api">API removed in a newer Odoo series</a></li><li><a href="#raw-sql">SQL built by string formatting</a></li><li><a href="#missing-access">New model without access rules</a></li><li><a href="#dead-import">Import swallowed by a comment</a></li><li><a href="#manifest">Manifest problems</a></li></ol>
+  </section>
+  
+    <article class="rule-entry" id="missing-super">
+      <header class="rule-head">
+        <h2>Core method overridden without super()</h2>
+        <code class="rule-id">missing-super</code>
+        <div class="sev-row"><span class="sev sev-critical">critical</span><span class="sev sev-medium">medium</span><span class="sev sev-info">info</span></div>
+      </header>
+      <p class="lede">An Odoo model overrides a core hook such as create, write, _prepare_invoice_line or action_post and never calls super().</p>
+      <h3>Why it matters</h3>
+      <p>Odoo builds each model from every installed addon. A method that does not delegate upward cuts every other addon&#x27;s version of it out of the chain, and it runs for every record of the model, not only the ones the addon cares about. Critical when the class extends an existing model with _inherit; medium when it defines a new model.</p>
+      <h3>How to fix it</h3>
+      <p>Call super() and change its result, or guard the custom branch so records the addon does not own fall through to super().</p>
+      <div class="examples">
+        <figure><figcaption>Reported</figcaption><pre>class SaleOrderLine(models.Model):
+    _inherit = &#x27;sale.order.line&#x27;
+
+    def _prepare_invoice_line(self, **values):
+        return {&#x27;name&#x27;: self.name}</pre></figure>
+        <figure><figcaption>Fixed</figcaption><pre>    def _prepare_invoice_line(self, **values):
+        res = super()._prepare_invoice_line(**values)
+        res[&#x27;name&#x27;] = self.name
+        return res</pre></figure>
+      </div>
+      <h3>Known limits</h3>
+      <ul class="limits"><li>A super() call anywhere in the body satisfies the rule, so a call in only one branch is not reported (a known miss).</li><li>Only the hooks listed in rules/missing_super.py are checked.</li></ul>
+    </article>
+    <article class="rule-entry" id="removed-api">
+      <header class="rule-head">
+        <h2>API removed in a newer Odoo series</h2>
+        <code class="rule-id">removed-api</code>
+        <div class="sev-row"><span class="sev sev-critical">critical</span><span class="sev sev-high">high</span><span class="sev sev-medium">medium</span></div>
+      </header>
+      <p class="lede">Python or view XML uses something Odoo removed: attrs= and states= in views (17.0), @api.one / @api.multi, track_visibility, analytic_account_id on sales and purchase lines (18.0), and others.</p>
+      <h3>Why it matters</h3>
+      <p>The manifest version is a claim, not a guarantee. Code written for an older series can be relabelled and installed, then fail when the view loads or when the field is read.</p>
+      <h3>How to fix it</h3>
+      <p>Use the replacement named in the finding, for example invisible=&quot;...&quot; instead of attrs, or analytic_distribution instead of analytic_account_id.</p>
+      <div class="examples">
+        <figure><figcaption>Reported</figcaption><pre>&lt;field name=&quot;note&quot; attrs=&quot;{&#x27;invisible&#x27;: [(&#x27;state&#x27;, &#x27;=&#x27;, &#x27;done&#x27;)]}&quot;/&gt;</pre></figure>
+        <figure><figcaption>Fixed</figcaption><pre>&lt;field name=&quot;note&quot; invisible=&quot;state == &#x27;done&#x27;&quot;/&gt;</pre></figure>
+      </div>
+      <h3>Known limits</h3>
+      <ul class="limits"><li>analytic_account_id is reported on any object, so a model that still has that field (for example project.project in 17.0) is a false positive.</li><li>QWeb lines that use t-att, t-if or t-esc are skipped, so a real attrs= on such a line is missed.</li></ul>
+    </article>
+    <article class="rule-entry" id="raw-sql">
+      <header class="rule-head">
+        <h2>SQL built by string formatting</h2>
+        <code class="rule-id">raw-sql</code>
+        <div class="sev-row"><span class="sev sev-high">high</span></div>
+      </header>
+      <p class="lede">cr.execute() receives a query assembled with an f-string, % formatting, .format() or concatenation.</p>
+      <h3>Why it matters</h3>
+      <p>Any value that reaches the query text from a record, a context key or a request becomes SQL. The ORM never does this, so the risk sits exactly in the hand-written queries that reviews tend to skim.</p>
+      <h3>How to fix it</h3>
+      <p>Pass values as parameters: cr.execute(query, (value,)). For table or column names use odoo.tools.SQL (17.0+) or psycopg2.sql.Identifier.</p>
+      <div class="examples">
+        <figure><figcaption>Reported</figcaption><pre>self.env.cr.execute(f&quot;SELECT id FROM fleet_log WHERE ref = &#x27;{ref}&#x27;&quot;)</pre></figure>
+        <figure><figcaption>Fixed</figcaption><pre>self.env.cr.execute(&#x27;SELECT id FROM fleet_log WHERE ref = %s&#x27;, (ref,))</pre></figure>
+      </div>
+      <h3>Known limits</h3>
+      <ul class="limits"><li>Interpolating a constant table name is reported too; the rule cannot tell a constant from input.</li><li>A query built into a variable first and executed later is not traced.</li></ul>
+    </article>
+    <article class="rule-entry" id="missing-access">
+      <header class="rule-head">
+        <h2>New model without access rules</h2>
+        <code class="rule-id">missing-access</code>
+        <div class="sev-row"><span class="sev sev-medium">medium</span></div>
+      </header>
+      <p class="lede">A new Model or TransientModel has no line in ir.model.access.csv.</p>
+      <h3>Why it matters</h3>
+      <p>Without an access rule only the superuser can read the model. Odoo logs a warning at install that is easy to miss, and normal users then hit an access error on the first screen that uses it.</p>
+      <h3>How to fix it</h3>
+      <p>Add a line for the model to security/ir.model.access.csv and list that file under &#x27;data&#x27; in the manifest.</p>
+      <div class="examples">
+        <figure><figcaption>Reported</figcaption><pre>class FuelLog(models.Model):
+    _name = &#x27;fleet.fuel.log&#x27;   # no CSV line</pre></figure>
+        <figure><figcaption>Fixed</figcaption><pre>id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_fleet_fuel_log_user,fuel log user,model_fleet_fuel_log,base.group_user,1,1,1,0</pre></figure>
+      </div>
+      <h3>Known limits</h3>
+      <ul class="limits"><li>Rules granted in XML (ir.model.access records) instead of the CSV are not read, so those models are reported anyway.</li></ul>
+    </article>
+    <article class="rule-entry" id="dead-import">
+      <header class="rule-head">
+        <h2>Import swallowed by a comment</h2>
+        <code class="rule-id">dead-import</code>
+        <div class="sev-row"><span class="sev sev-high">high</span></div>
+      </header>
+      <p class="lede">An import statement sits after other text on a comment line, so Python never runs it.</p>
+      <h3>Why it matters</h3>
+      <p>In tests/__init__.py the missing name raises NameError while the registry loads, which Odoo reports as &#x27;Failed to load registry&#x27; and which stops the test run for every module in the batch.</p>
+      <h3>How to fix it</h3>
+      <p>Move the import onto its own line, outside the comment.</p>
+      <div class="examples">
+        <figure><figcaption>Reported</figcaption><pre># shared fixtures from .common import ShiftCase</pre></figure>
+        <figure><figcaption>Fixed</figcaption><pre># shared fixtures
+from .common import ShiftCase</pre></figure>
+      </div>
+      <h3>Known limits</h3>
+      <ul class="limits"><li>A line that is only a commented-out import is treated as deliberate and not reported.</li></ul>
+    </article>
+    <article class="rule-entry" id="manifest">
+      <header class="rule-head">
+        <h2>Manifest problems</h2>
+        <code class="rule-id">manifest</code>
+        <div class="sev-row"><span class="sev sev-critical">critical</span><span class="sev sev-high">high</span><span class="sev sev-medium">medium</span><span class="sev sev-info">info</span></div>
+      </header>
+      <p class="lede">__manifest__.py is not a dict, lacks name, version or license, targets a different series, uses a licence Odoo does not know, or auto-installs.</p>
+      <h3>Why it matters</h3>
+      <p>Every other tool trusts the manifest. A wrong series or licence is the first thing an app store or a migration script reads, and auto_install puts the addon into every database that has its dependencies.</p>
+      <h3>How to fix it</h3>
+      <p>Use &lt;series&gt;.&lt;major&gt;.&lt;minor&gt;.&lt;patch&gt; for the version, one of Odoo&#x27;s licence names, and set auto_install only for true glue modules.</p>
+      <div class="examples">
+        <figure><figcaption>Reported</figcaption><pre>{&#x27;name&#x27;: &#x27;Labels&#x27;, &#x27;version&#x27;: &#x27;1.0.2&#x27;, &#x27;license&#x27;: &#x27;MIT&#x27;, &#x27;auto_install&#x27;: True}</pre></figure>
+        <figure><figcaption>Fixed</figcaption><pre>{&#x27;name&#x27;: &#x27;Labels&#x27;, &#x27;version&#x27;: &#x27;18.0.1.0.2&#x27;, &#x27;license&#x27;: &#x27;LGPL-3&#x27;}</pre></figure>
+      </div>
+      <h3>Known limits</h3>
+      <ul class="limits"><li>Only literal values are read; a manifest built by code is not evaluated.</li></ul>
+    </article>
+</main>
+<footer class="foot page">MIT licensed · <a href="./">Back to the auditor</a></footer>
+</body>
+</html>

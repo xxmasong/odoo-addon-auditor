@@ -4,86 +4,134 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Odoo Addon Auditor</title>
-<meta name="description" content="Catch Odoo addon defects before they reach production. Runs the real auditor in your browser.">
+<meta name="description" content="Audit Odoo addons before you install them. Runs the real Python auditor in your browser and exports SARIF for GitHub code scanning.">
+<meta name="theme-color" content="#16181d">
+<link rel="icon" href="/site/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./style.css">
+<script src="./theme.js"></script>
 </head>
 <body>
-<main>
-  <header class="masthead">
-    <h1>Odoo Addon Auditor</h1>
-    <p class="tagline">
-      Static analysis that answers one question before you install third-party
-      code into a production ERP: <strong>will this break records it does not own?</strong>
-    </p>
-    <div class="stats">
-      <div class="stat"><b>737</b><span>real addons scanned</span></div>
-      <div class="stat"><b>3 / 3</b><span>production breakers caught</span></div>
-      <div class="stat"><b>71%</b><span>reported clean</span></div>
-      <div class="stat"><b>65</b><span>tests</span></div>
-    </div>
-    <nav class="links">
-      <a href="https://github.com/xxmasong/odoo-addon-auditor">Source on GitHub</a>
-      <a href="#story">Why it exists</a>
-    </nav>
-  </header>
+<a class="skip" href="#workbench">Skip to the auditor</a>
+<header class="topbar">
+  <a class="brand" href="./">odoo-audit</a>
+  <nav class="topnav" aria-label="Main">
+    <a href="./" aria-current="page">Audit</a>
+    <a href="./rules.html">Rules</a>
+    <a href="https://github.com/xxmasong/odoo-addon-auditor">GitHub</a>
+    <button type="button" class="icon-btn" data-theme-toggle aria-label="Switch colour theme"><span aria-hidden="true">◐</span></button>
+  </nav>
+</header>
 
-  <section class="card">
+<main class="page">
+  <section class="intro">
+    <p class="eyebrow">Static analysis for Odoo 15 to 18 addons</p>
+    <h1>Will this addon break records it doesn't own?</h1>
+    <p class="tagline">
+      Pick a sample or upload a zip. The real Python package runs in your browser, so the
+      findings are what <code>odoo-audit</code> prints in CI. Export JSON, or SARIF for
+      GitHub code scanning.
+    </p>
+    <dl class="facts" id="facts">
+      <div><dt>Rules</dt><dd id="fact-rules">6</dd></div>
+      <div><dt>Precision on samples</dt><dd>87%</dd></div>
+      <div><dt>Planted defects caught</dt><dd>13 of 16</dd></div>
+      <div><dt>Runs on</dt><dd>Python 3.10+, no deps</dd></div>
+    </dl>
+  </section>
+
+  <section class="workbench" id="workbench" aria-label="Auditor">
     <div class="toolbar">
-      <label class="sel">
-        <span>Sample</span>
+      <label class="field">
+        <span>Addon</span>
         <select id="sample"></select>
       </label>
-      <button id="run" class="btn btn-primary" disabled>Run audit</button>
-      <span id="status" class="status status-busy">starting…</span>
+      <label class="field">
+        <span>Odoo series</span>
+        <select id="series">
+          <option>18.0</option><option>17.0</option><option>16.0</option><option>15.0</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button id="run" class="btn btn-primary" type="button" disabled>Run audit</button>
+        <label class="btn" for="upload">Upload zip</label>
+        <input id="upload" type="file" accept=".zip,application/zip" class="visually-hidden">
+        <button id="reset" class="btn" type="button">Reset</button>
+        <details class="menu" id="export">
+          <summary class="btn">Export</summary>
+          <div class="menu-list">
+            <button type="button" data-export="json">JSON report</button>
+            <button type="button" data-export="sarif">SARIF for GitHub</button>
+          </div>
+        </details>
+      </div>
+      <p id="status" class="status status-busy" role="status" aria-live="polite">Loading Python…</p>
     </div>
-    <p class="hint">
-      This runs the actual Python package in your browser via Pyodide — not a
-      reimplementation. Edit the code and re-run; the findings are what the CLI
-      would print.
-    </p>
+
     <div class="split">
-      <div class="pane">
-        <div id="tabs" class="tabs" role="tablist"></div>
-        <textarea id="editor" spellcheck="false" aria-label="Addon source"></textarea>
+      <div class="pane pane-editor">
+        <label class="field field-file">
+          <span>File</span>
+          <select id="file"></select>
+        </label>
+        <div class="editor">
+          <pre class="gutter" id="gutter" aria-hidden="true"></pre>
+          <textarea id="editor" spellcheck="false" autocomplete="off" aria-label="Source of the selected file"></textarea>
+        </div>
+        <p class="hint">Edits are saved in this browser. Reset restores the sample.</p>
       </div>
-      <div class="pane">
-        <h2 class="pane-title">Findings</h2>
-        <div id="results"><p class="placeholder">Run the audit to see findings.</p></div>
+      <div class="pane pane-report">
+        <div class="report-head">
+          <h2>Findings</h2>
+          <label class="field field-inline">
+            <span>Show</span>
+            <select id="filter">
+              <option value="all">All severities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High and worse</option>
+              <option value="medium">Medium and worse</option>
+            </select>
+          </label>
+        </div>
+        <div id="summary" class="summary"></div>
+        <div id="results" aria-live="polite">
+          <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p class="placeholder">Starting Python in your browser. The first load downloads the Python runtime; later visits use the cached copy.</p>
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="card" id="story">
-    <h2>Why it exists</h2>
-    <p>
-      I was running a self-hosted Odoo 18 ERP with 743 installed modules. Three
-      third-party addons broke core flows — one took down invoicing database-wide,
-      another made payments silently fail to post with its own feature switched
-      <em>off</em>. Finding them took a day of test-restores and smoke runs.
-    </p>
-    <p>
-      So I wrote the check I wished I had run first, then validated it by pointing
-      it back at the same code: it independently flagged all three, plus seventeen
-      more addons with the same defect shape, across 737 modules from the Odoo
-      apps store — while reporting 71% of them completely clean.
-    </p>
-    <h3>The rule that matters most</h3>
-    <p>
-      An override of a core ORM hook that never calls <code>super()</code>. Two of
-      the three incidents were exactly this. Grep finds
-      <code>def action_post</code> easily; deciding whether <code>super()</code> is
-      actually reached needs the syntax tree, which is why this is an AST rule and
-      not a regex.
-    </p>
+  <section class="notes">
+    <div>
+      <h2>Why it exists</h2>
+      <p>
+        A third-party addon can override a core method such as
+        <code>_prepare_invoice_line</code> without calling <code>super()</code>. It then runs for
+        every order line in the database, not only its own products. The manifest still says
+        <code>18.0</code>, so nothing warns you until invoicing breaks.
+      </p>
+      <p>
+        Grep finds <code>def action_post</code>. Deciding whether <code>super()</code> is reached
+        needs the syntax tree, so the rules are AST checks, not regular expressions.
+      </p>
+    </div>
+    <div>
+      <h2>Use it in CI</h2>
+<pre class="code">pip install git+https://github.com/xxmasong/odoo-addon-auditor
+odoo-audit addons/ --format sarif \
+  --output audit.sarif --fail-on high</pre>
+      <p>Upload <code>audit.sarif</code> with <code>github/codeql-action/upload-sarif</code> and the findings appear in the Security tab. The README has the full workflow.</p>
+    </div>
   </section>
-
-  <footer class="foot">Built by Xeno Xerxes Masong · MIT licensed</footer>
 </main>
 
-<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<footer class="foot page">MIT licensed · <a href="./rules.html">Rules catalogue</a> · <a href="https://github.com/xxmasong/odoo-addon-auditor">Source</a></footer>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js" defer></script>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
