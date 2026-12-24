@@ -6,7 +6,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from odoo_auditor.findings import Finding, Severity
-from odoo_auditor.rules import dead_import, manifest, missing_super, removed_api
+from odoo_auditor.rules import (
+    dead_import,
+    manifest,
+    missing_access,
+    missing_super,
+    raw_sql,
+    removed_api,
+)
 
 #: Directories that never contain addon source worth auditing.
 SKIP_DIRS = {
@@ -79,13 +86,18 @@ def audit_addon(addon: Path, *, target_series: str = "18.0") -> AddonReport:
             manifest.check_file(manifest_path, root=root, target_series=target_series)
         )
 
+    python_files: list[Path] = []
     for path in _source_files(addon):
         if path.name == "__manifest__.py":
             continue
         if path.suffix == ".py":
+            python_files.append(path)
             report.findings.extend(missing_super.check_file(path, root=root))
             report.findings.extend(dead_import.check_file(path, root=root))
+            report.findings.extend(raw_sql.check_file(path, root=root))
         report.findings.extend(removed_api.check_file(path, root=root))
+
+    report.findings.extend(missing_access.check_addon(addon, python_files, root=root))
 
     report.findings.sort(key=lambda f: (f.severity.rank, f.path, f.line))
     return report

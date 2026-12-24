@@ -90,13 +90,25 @@ def _inherits_existing_model(node: ast.ClassDef) -> bool:
     ``super()`` on ``create`` is ordinary. Extending a core model is the risky
     case, so the severity differs.
     """
+    values: dict[str, object] = {}
     for stmt in node.body:
         if not isinstance(stmt, ast.Assign):
             continue
         for target in stmt.targets:
-            if isinstance(target, ast.Name) and target.id == "_inherit":
-                return True
-    return False
+            if isinstance(target, ast.Name) and target.id in {"_inherit", "_name"}:
+                try:
+                    values[target.id] = ast.literal_eval(stmt.value)
+                except (ValueError, SyntaxError):
+                    values[target.id] = None
+    if "_inherit" not in values:
+        return False
+    name, inherit = values.get("_name"), values["_inherit"]
+    if isinstance(name, str):
+        # _name plus _inherit of mixins (mail.thread) is a new model; only
+        # _name == one of the _inherit entries extends in place.
+        parents = [inherit] if isinstance(inherit, str) else list(inherit or [])
+        return name in parents
+    return True
 
 
 def check_source(source: str, path: str) -> list[Finding]:
