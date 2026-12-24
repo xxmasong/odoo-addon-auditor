@@ -16,8 +16,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e . pytest
-      - run: python -m pytest tests/ -q
+      - run: pip install -e . pytest ruff
+      - name: Lint
+        run: ruff check .
+      - name: Tests
+        run: python -m pytest -q
+      - name: Generated playground files and rules pages are up to date
+        run: python demo/build.py --check
+      - name: Measurement on the samples
+        run: python scripts/measure.py
       # The tool must flag the known-bad fixture and stay silent on the clean one.
       - run: odoo-audit tests/fixtures/clean_addon --fail-on info
       - run: "! odoo-audit tests/fixtures/broken_pack"
+      - name: SARIF output
+        run: |
+          odoo-audit samples --format sarif --output audit.sarif --fail-on critical || true
+          python -c "import json; log = json.load(open('audit.sarif')); assert log['version'] == '2.1.0'; print(len(log['runs'][0]['results']), 'results')"
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.12'
+        with:
+          name: samples-audit-sarif
+          path: audit.sarif
