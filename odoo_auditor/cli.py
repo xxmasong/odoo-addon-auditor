@@ -3,6 +3,8 @@
     odoo-audit /opt/odoo/addons/some_module
     odoo-audit /opt/odoo/addons --json
     odoo-audit /opt/odoo/addons --fail-on high
+    odoo-audit addons/ --format sarif --output audit.sarif   # GitHub code scanning
+    odoo-audit my_addon.zip
 """
 
 from __future__ import annotations
@@ -10,9 +12,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
+from odoo_auditor import __version__
+from odoo_auditor.archive import ArchiveError, extract
 from odoo_auditor.findings import Severity
+from odoo_auditor.report import to_json, to_sarif
 from odoo_auditor.scanner import AddonReport, audit_path
 
 _COLOUR = {
@@ -64,11 +70,23 @@ def main(argv: list[str] | None = None) -> int:
             "them, in particular overrides of core methods that never call super()."
         ),
     )
-    parser.add_argument("path", type=Path, help="an addon directory, or a directory of addons")
+    parser.add_argument(
+        "path", type=Path, help="an addon directory, a directory of addons, or a .zip of either"
+    )
     parser.add_argument(
         "--target", default="18.0", metavar="SERIES", help="Odoo series to check against"
     )
-    parser.add_argument("--json", action="store_true", help="emit JSON instead of text")
+    parser.add_argument(
+        "--format",
+        choices=["text", "json", "sarif"],
+        default="text",
+        help="output format (sarif is for GitHub code scanning)",
+    )
+    parser.add_argument("--json", action="store_true", help="shorthand for --format json")
+    parser.add_argument(
+        "-o", "--output", type=Path, metavar="FILE", help="write the report to FILE"
+    )
+    parser.add_argument("--version", action="version", version=f"odoo-audit {__version__}")
     parser.add_argument(
         "--fail-on",
         choices=[s.value for s in Severity],
@@ -83,29 +101,38 @@ def main(argv: list[str] | None = None) -> int:
         print(f"odoo-audit: {args.path} does not exist", file=sys.stderr)
         return 2
 
-    reports = audit_path(args.path, target_series=args.target)
+    if args.path.is_file() and args.path.suffix == ".zip":
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                root = extract(args.path, Path(tmp))
+            except ArchiveError as exc:
+                print(f"odoo-audit: {exc}", file=sys.stderr)
+                return 2
+            return _run(root, args, base=root)
+    return _run(args.path, args, base=Path.cwd())
+
+
+def _run(root: Path, args: argparse.Namespace, *, base: Path) -> int:
+    reports = audit_path(root, target_series=args.target)
 
     if not reports:
         print(f"odoo-audit: no addon found under {args.path}", file=sys.stderr)
         return 2
 
-    if args.json:
-        print(
-            json.dumps(
-                [
-                    {
-                        "addon": r.name,
-                        "path": str(r.path),
-                        "findings": [f.as_dict() for f in r.findings],
-                    }
-                    for r in reports
-                ],
-                indent=2,
-            )
-        )
+    fmt = "json" if args.json else args.format
+    if fmt == "json":
+        text = json.dumps(to_json(reports, target_series=args.target), indent=2)
+    elif fmt == "sarif":
+        text = json.dumps(to_sarif(reports, base=base, target_series=args.target), indent=2)
     else:
-        use_colour = not args.no_colour and sys.stdout.isatty()
-        print(_render(reports, use_colour=use_colour, verbose=args.verbose))
+        use_colour = not args.no_colour and not args.output and sys.stdout.isatty()
+        text = _render(reports, use_colour=use_colour, verbose=args.verbose)
+
+    if args.output:
+        args.output.write_text(text + "\n", encoding="utf-8")
+        print(f"odoo-audit: wrote {fmt} report to {args.output}", file=sys.stderr)
+    else:
+        print(text)
 
     threshold = Severity(args.fail_on)
     worst = min(

@@ -34,9 +34,13 @@ def test_json_output_is_valid(capsys):
     main([str(FIXTURES / "broken_pack"), "--json"])
     payload = json.loads(capsys.readouterr().out)
 
-    assert payload[0]["addon"] == "broken_pack"
-    assert payload[0]["findings"]
-    assert {"rule", "severity", "path", "line", "message"} <= set(payload[0]["findings"][0])
+    addon = payload["addons"][0]
+    assert addon["addon"] == "broken_pack"
+    assert addon["findings"]
+    assert {"rule", "severity", "path", "line", "message", "remedy", "title"} <= set(
+        addon["findings"][0]
+    )
+    assert payload["summary"]["findings"] == len(addon["findings"])
 
 
 def test_fail_on_can_be_relaxed(capsys):

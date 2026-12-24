@@ -1,6 +1,6 @@
 [project]
 name = "odoo-addon-auditor"
-version = "1.0.0"
+version = "1.1.0"
 description = "Static auditor for Odoo addon version-compatibility defects"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -21,8 +21,12 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.ruff]
-line-length = 100
+line-length = 110
 target-version = "py310"
+extend-exclude = ["samples", "tests/fixtures"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"demo/build.py" = ["E501"]
